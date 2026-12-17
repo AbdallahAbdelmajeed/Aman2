@@ -47,7 +47,7 @@ namespace AmanAI.Api.Data.Migrations
                 table: "DevicePairingCodes",
                 type: "integer",
                 nullable: false,
-                defaultValue: 1);
+                defaultValue: 0);
 
             migrationBuilder.CreateIndex(
                 name: "IX_Alerts_PatientId_DedupKey_Open",
@@ -91,3 +91,4 @@ namespace AmanAI.Api.Data.Migrations
         }
     }
 }
+

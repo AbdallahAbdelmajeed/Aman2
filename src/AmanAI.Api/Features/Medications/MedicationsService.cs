@@ -157,7 +157,9 @@ public class MedicationsService
 
             foreach (var reminder in request.Reminders)
             {
-                medication.Reminders.Add(new Reminder
+                // Added through the DbSet: Reminder.Id is set by Entity, so adding it to the
+                // tracked medication's collection is taken for an existing row (UPDATE, 0 rows).
+                var newReminder = new Reminder
                 {
                     MedicationId = medication.Id,
                     TimeOfDay = TimeOnly.Parse(reminder.Time),
@@ -166,7 +168,10 @@ public class MedicationsService
                         ? "Africa/Cairo"
                         : reminder.TimeZoneId!,
                     IsActive = true
-                });
+                };
+
+                _db.Reminders.Add(newReminder);
+                _db.Entry(newReminder).State = EntityState.Added;
             }
         }
 
@@ -331,3 +336,4 @@ public class MedicationsService
                 .ToList(),
             medication.Version);
 }
+

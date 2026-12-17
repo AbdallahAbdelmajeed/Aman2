@@ -155,7 +155,10 @@ public class ChatService
             CreatedAt = _time.GetUtcNow()
         };
 
-        session.Messages.Add(userMessage);
+        // Added through the DbSet: the id is already set by Entity, so a plain add to the
+        // tracked session's collection is taken for an existing row and turns into an UPDATE.
+        _db.ChatMessages.Add(userMessage);
+        _db.Entry(userMessage).State = EntityState.Added;
         await _db.SaveChangesAsync(cancellationToken);
 
         var reply = await CompleteAsync(session, cancellationToken);
@@ -168,7 +171,8 @@ public class ChatService
             CreatedAt = _time.GetUtcNow()
         };
 
-        session.Messages.Add(assistantMessage);
+        _db.ChatMessages.Add(assistantMessage);
+        _db.Entry(assistantMessage).State = EntityState.Added;
         await _db.SaveChangesAsync(cancellationToken);
 
         return new SendChatMessageResponse(ToDto(userMessage), ToDto(assistantMessage));
@@ -314,3 +318,4 @@ public class ChatService
         public string? Content { get; set; }
     }
 }
+
