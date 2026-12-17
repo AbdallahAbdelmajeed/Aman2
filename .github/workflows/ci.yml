@@ -1,0 +1,36 @@
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-test:
+    runs-on: ubuntu-latest
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up .NET
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '10.0.x'
+
+      - name: Restore
+        run: dotnet restore AmanAI.sln
+
+      - name: Build
+        run: dotnet build AmanAI.sln --no-restore --configuration Release
+
+      - name: Unit tests
+        run: dotnet test tests/AmanAI.UnitTests/AmanAI.UnitTests.csproj --no-build --configuration Release --logger "console;verbosity=normal"
+
+      # The integration tests start a postgis/postgis:17-3.5 container through
+      # Testcontainers, which the GitHub-hosted runner provides.
+      - name: Integration tests
+        run: dotnet test tests/AmanAI.IntegrationTests/AmanAI.IntegrationTests.csproj --no-build --configuration Release --logger "console;verbosity=normal"

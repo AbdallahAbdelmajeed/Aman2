@@ -1,0 +1,64 @@
+services:
+  postgres:
+    image: postgis/postgis:17-3.5
+    container_name: amanai-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-amanai}
+      POSTGRES_USER: ${POSTGRES_USER:-amanai}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-amanai_dev_password}
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-amanai} -d ${POSTGRES_DB:-amanai}"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  seq:
+    image: datalust/seq:latest
+    container_name: amanai-seq
+    environment:
+      ACCEPT_EULA: "Y"
+    ports:
+      - "5341:80"
+    volumes:
+      - seqdata:/data
+
+  mailhog:
+    image: mailhog/mailhog:latest
+    container_name: amanai-mailhog
+    ports:
+      - "1025:1025"
+      - "8025:8025"
+
+  api:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    container_name: amanai-api
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ConnectionStrings__Default: "Host=postgres;Port=5432;Database=${POSTGRES_DB:-amanai};Username=${POSTGRES_USER:-amanai};Password=${POSTGRES_PASSWORD:-amanai_dev_password}"
+      Seq__Url: "http://seq:80"
+      Smtp__Host: "mailhog"
+      Smtp__Port: "1025"
+      Database__ApplyMigrations: "true"
+      Seed__Enabled: "true"
+      # Required: the API refuses to start without a real signing key.
+      Jwt__Key: "${JWT__KEY:?set JWT__KEY in .env, at least 32 characters}"
+      # Keys live on a volume so QR ciphers survive a container restart.
+      DataProtection__KeysPath: "/var/lib/amanai/keys"
+    volumes:
+      - dpkeys:/var/lib/amanai/keys
+    ports:
+      - "8080:8080"
+
+volumes:
+  pgdata:
+  seqdata:
+  dpkeys:

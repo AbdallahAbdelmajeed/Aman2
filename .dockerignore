@@ -1,0 +1,31 @@
+# Build output
+**/bin/
+**/obj/
+**/out/
+**/publish/
+TestResults/
+
+# VCS and editor state
+.git/
+.gitignore
+.github/
+.idea/
+.vs/
+*.user
+*.suo
+
+# Local secrets and environment
+.env
+.env.*
+!.env.example
+appsettings.Local.json
+secrets.json
+*.pfx
+*.key
+
+# Local data and logs
+logs/
+*.log
+pgdata/
+seqdata/
+data-protection-keys/
