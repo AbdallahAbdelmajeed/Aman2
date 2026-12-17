@@ -309,74 +309,37 @@ builder.Services.AddRateLimiter(options =>
 
     // Every limiter is partitioned per client. One global bucket let a single caller
     // exhaust the allowance for everybody else.
-    options.AddPolicy("auth", context => RateLimitPartition.GetFixedWindowLimiter(
-        ApiRateLimits.ClientKey(context, "auth"),
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 10,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    options.AddPolicy("auth", context => FixedWindow(
+        context, ApiRateLimits.ClientKey(context, "auth"), permitLimit: 10, window: TimeSpan.FromMinutes(1)));
 
-    options.AddPolicy("ingest", context => RateLimitPartition.GetFixedWindowLimiter(
-        ApiRateLimits.DeviceKey(context, "ingest"),
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 600,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    options.AddPolicy("ingest", context => FixedWindow(
+        context, ApiRateLimits.DeviceKey(context, "ingest"), permitLimit: 600, window: TimeSpan.FromMinutes(1)));
 
-    options.AddPolicy("public", context => RateLimitPartition.GetFixedWindowLimiter(
-        ApiRateLimits.ClientKey(context, "public"),
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 60,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    options.AddPolicy("public", context => FixedWindow(
+        context, ApiRateLimits.ClientKey(context, "public"), permitLimit: 60, window: TimeSpan.FromMinutes(1)));
 
-    options.AddPolicy("chat", context => RateLimitPartition.GetFixedWindowLimiter(
-        ApiRateLimits.ClientKey(context, "chat"),
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 30,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    options.AddPolicy("chat", context => FixedWindow(
+        context, ApiRateLimits.ClientKey(context, "chat"), permitLimit: 30, window: TimeSpan.FromMinutes(1)));
 
-    options.AddPolicy(ApiRateLimits.ApiPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-        ApiRateLimits.ClientKey(context, ApiRateLimits.ApiPolicy),
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 300,
-            Window = TimeSpan.FromMinutes(1),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    options.AddPolicy(ApiRateLimits.ApiPolicy, context => FixedWindow(
+        context, ApiRateLimits.ClientKey(context, ApiRateLimits.ApiPolicy),
+        permitLimit: 300, window: TimeSpan.FromMinutes(1)));
 
     // Pairing is the endpoint an attacker would hammer with guessed codes.
-    options.AddPolicy(ApiRateLimits.PairPolicy, context => RateLimitPartition.GetFixedWindowLimiter(
-        ApiRateLimits.ClientKey(context, ApiRateLimits.PairPolicy),
-        _ => new FixedWindowRateLimiterOptions
-        {
-            PermitLimit = 5,
-            Window = TimeSpan.FromMinutes(5),
-            QueueLimit = 0,
-            AutoReplenishment = true
-        }));
+    options.AddPolicy(ApiRateLimits.PairPolicy, context => FixedWindow(
+        context, ApiRateLimits.ClientKey(context, ApiRateLimits.PairPolicy),
+        permitLimit: 5, window: TimeSpan.FromMinutes(5)));
 
     options.OnRejected = async (context, cancellationToken) =>
     {
-        if (context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var retryAfter))
-        {
-            context.HttpContext.Response.Headers.RetryAfter =
-                ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
-        }
+        var retryAfter = context.Lease.TryGetMetadata(MetadataName.RetryAfter, out var fromLease)
+            ? fromLease
+            : TimeSpan.FromSeconds(context.HttpContext.Items.TryGetValue(ApiRateLimits.WindowItemKey, out var value)
+                ? Convert.ToInt32(value)
+                : 60);
+
+        context.HttpContext.Response.Headers.RetryAfter =
+            ((int)Math.Ceiling(retryAfter.TotalSeconds)).ToString();
 
         await ApiError.WriteAsync(
             context.HttpContext,
@@ -507,6 +470,25 @@ if (hangfireEnabled)
 await BootstrapDatabaseAsync(app);
 
 app.Run();
+
+// Remembers the window so the 429 handler can answer with an accurate Retry-After:
+// a fixed-window lease carries no RetryAfter metadata of its own.
+static RateLimitPartition<string> FixedWindow(
+    HttpContext context,
+    string partitionKey,
+    int permitLimit,
+    TimeSpan window)
+{
+    context.Items[ApiRateLimits.WindowItemKey] = (int)Math.Ceiling(window.TotalSeconds);
+
+    return RateLimitPartition.GetFixedWindowLimiter(partitionKey, _ => new FixedWindowRateLimiterOptions
+    {
+        PermitLimit = permitLimit,
+        Window = window,
+        QueueLimit = 0,
+        AutoReplenishment = true
+    });
+}
 
 static async Task BootstrapDatabaseAsync(WebApplication app)
 {

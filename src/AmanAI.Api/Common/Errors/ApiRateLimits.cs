@@ -13,6 +13,9 @@ public static class ApiRateLimits
     public const string ApiPolicy = "api";
     public const string PairPolicy = "pair";
 
+    /// <summary>HttpContext.Items key holding the active limiter's window, in seconds.</summary>
+    public const string WindowItemKey = "amanai:rate-limit-window-seconds";
+
     /// <summary>Authenticated caller, else the remote address, else a shared anonymous key.</summary>
     public static string ClientKey(HttpContext context, string policy)
     {
